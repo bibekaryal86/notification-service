@@ -38,8 +38,6 @@ public class NettyServerSecurity extends ChannelDuplexHandler {
         logAndReject(channelHandlerContext, requestUriLessParams, "Not Authenticated...");
         return;
       }
-
-      super.channelRead(channelHandlerContext, object);
     }
 
     super.channelRead(channelHandlerContext, object);

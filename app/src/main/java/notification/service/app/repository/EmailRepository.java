@@ -38,7 +38,7 @@ public class EmailRepository {
   }
 
   public Mono<EmailRecord> find(final String emailRequestId) {
-    return Mono.from(emailCollection.find(Filters.eq("emailRequestId", emailRequestId)).first());
+    return Mono.from(emailCollection.find(Filters.eq("_id", emailRequestId)).first());
   }
 
   private void createIndexes() {
