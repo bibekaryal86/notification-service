@@ -145,15 +145,15 @@ public class EmailController {
   private EmailRecord createEmailRecordEntity(final EmailRequest emailRequest) {
     final String emailRequestId = UUID.randomUUID().toString();
     final String emailFrom = CommonUtilities.getSystemEnvProperty(Constants.ENV_SMTP_EMAIL);
-    final String emailTo = String.join(",", emailRequest.recipients().emailTo());
+    final String emailTo = String.join(",", emailRequest.recipients().to());
     final String emailCc =
-        CommonUtilities.isEmpty(emailRequest.recipients().emailCc())
+        CommonUtilities.isEmpty(emailRequest.recipients().cc())
             ? ""
-            : String.join(",", emailRequest.recipients().emailCc());
+            : String.join(",", emailRequest.recipients().cc());
     final String emailBcc =
-        CommonUtilities.isEmpty(emailRequest.recipients().emailBcc())
+        CommonUtilities.isEmpty(emailRequest.recipients().bcc())
             ? ""
-            : String.join(",", emailRequest.recipients().emailBcc());
+            : String.join(",", emailRequest.recipients().bcc());
     boolean hasHtmlBody = !CommonUtilities.isEmpty(emailRequest.htmlBody());
     boolean hasTextBody = !CommonUtilities.isEmpty(emailRequest.textBody());
     boolean hasAttachments = !CommonUtilities.isEmpty(emailRequest.attachments());
@@ -183,7 +183,7 @@ public class EmailController {
       return false;
     }
     return emailRequest.recipients() != null
-        && !CommonUtilities.isEmpty(emailRequest.recipients().emailTo());
+        && !CommonUtilities.isEmpty(emailRequest.recipients().to());
   }
 
   public Mono<Void> sendEmailAsync(EmailRequest emailRequest, String emailRequestId) {

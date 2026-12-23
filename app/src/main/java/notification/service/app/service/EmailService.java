@@ -45,18 +45,18 @@ public class EmailService {
     }
 
     // Set recipients
-    for (final String emailTo : emailRequest.recipients().emailTo()) {
+    for (final String emailTo : emailRequest.recipients().to()) {
       message.addRecipient(Message.RecipientType.TO, new InternetAddress(emailTo));
     }
 
-    if (!CommonUtilities.isEmpty(emailRequest.recipients().emailCc())) {
-      for (final String emailCc : emailRequest.recipients().emailCc()) {
+    if (!CommonUtilities.isEmpty(emailRequest.recipients().cc())) {
+      for (final String emailCc : emailRequest.recipients().cc()) {
         message.addRecipient(Message.RecipientType.CC, new InternetAddress(emailCc));
       }
     }
 
-    if (!CommonUtilities.isEmpty(emailRequest.recipients().emailBcc())) {
-      for (final String emailBcc : emailRequest.recipients().emailBcc()) {
+    if (!CommonUtilities.isEmpty(emailRequest.recipients().bcc())) {
+      for (final String emailBcc : emailRequest.recipients().bcc()) {
         message.addRecipient(Message.RecipientType.BCC, new InternetAddress(emailBcc));
       }
     }

@@ -41,7 +41,7 @@ public class Main {
         CommonUtilities.getSystemEnvProperties(Constants.ENV_KEY_NAMES);
     final List<String> requiredEnvProperties =
         Constants.ENV_KEY_NAMES.stream()
-            .filter(key -> !Constants.ENV_SERVER_PORT.equals(key))
+            .filter(key -> !List.of(Constants.ENV_SERVER_PORT, Constants.ENV_TZ).contains(key))
             .toList();
     final List<String> errors =
         requiredEnvProperties.stream().filter(key -> properties.get(key) == null).toList();

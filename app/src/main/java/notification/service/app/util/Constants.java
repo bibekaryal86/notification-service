@@ -8,7 +8,7 @@ public class Constants {
   public static final String ENV_SERVER_PORT = "PORT";
   public static final String ENV_SELF_USER = "SELF_USERNAME";
   public static final String ENV_SELF_PWD = "SELF_PASSWORD";
-  public static final String ENV_DB_NAME = "DN_NAME";
+  public static final String ENV_DB_NAME = "DB_NAME";
   public static final String ENV_DB_USER = "DB_USERNAME";
   public static final String ENV_DB_PWD = "DB_PASSWORD";
   public static final String ENV_SMTP_HOST = "SMTP_HOST";
@@ -28,7 +28,8 @@ public class Constants {
           ENV_SMTP_HOST,
           ENV_SMTP_PORT,
           ENV_SMTP_EMAIL,
-          ENV_SMTP_PWD);
+          ENV_SMTP_PWD,
+          ENV_TZ);
 
   // NETTY SERVER
   public static final String ENV_PORT_DEFAULT = "8888";
