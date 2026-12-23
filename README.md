@@ -9,7 +9,7 @@ API for sending emails with support for HTML/text content, attachments, and mult
 - 📧 **Email Delivery**: Send emails with HTML and text content
 - 📎 **Attachment Support**: Support for multiple file attachments
 - 👥 **Multiple Recipients**: Send to To, CC, and BCC recipients
-- 💾 **Email Tracking**: PostgreSQL database for tracking email delivery status
+- 💾 **Email Tracking**: MongoDb database for tracking email delivery status
 - 🔒 **Security**: CORS handling and security headers
 - 📊 **Monitoring**: Comprehensive logging and request tracking
 - 🐳 **Container Ready**: Environment-based configuration for easy deployment
@@ -19,7 +19,7 @@ API for sending emails with support for HTML/text content, attachments, and mult
 - **Java**
 - **Netty** - HTTP server and networking
 - **JavaMail** - Email delivery
-- **PostgreSQL** - Email record storage
+- **MongoDb** - Email record storage
 - **Jackson** - JSON processing
 - **SLF4J** - Logging
 

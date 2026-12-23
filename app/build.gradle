@@ -9,7 +9,6 @@
 buildscript {
     dependencies {
         classpath 'org.yaml:snakeyaml:2.6'
-        classpath 'org.flywaydb:flyway-database-postgresql:13.4.0'
     }
 }
 
@@ -17,7 +16,6 @@ plugins {
     id 'application'
     id 'java'
     id 'com.diffplug.spotless' version '8.10.4'
-    id 'org.flywaydb.flyway' version '13.12.0'
 }
 
 java {
@@ -38,11 +36,11 @@ dependencies {
     implementation 'io.github.bibekaryal86:shdsvc:1.0.13'
     // others
     implementation 'io.netty:netty-all:4.2.17.Final'
-    implementation 'com.fasterxml.jackson.core:jackson-databind:2.22.2'
     implementation 'com.sun.mail:jakarta.mail:2.0.2'
     implementation 'org.slf4j:slf4j-api:2.0.18'
-    implementation 'ch.qos.logback:logback-classic:1.6.3'
-    runtimeOnly 'org.postgresql:postgresql:42.7.13'
+    implementation 'ch.qos.logback:logback-classic:1.6.6'
+    implementation 'org.mongodb:mongodb-driver-reactivestreams:5.15.0'
+    implementation 'io.projectreactor:reactor-core:3.8.7'
 
     testImplementation 'org.junit.jupiter:junit-jupiter-api:6.1.3'
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:6.1.3'
@@ -50,7 +48,7 @@ dependencies {
 }
 
 application {
-    mainClass = 'notification.service.App'
+    mainClass = 'notification.service.Main'
 }
 
 test {
@@ -100,7 +98,6 @@ def loadAppCredentialsEnvVariables() {
     }
 }
 
-def isGithubActions = System.getenv('CI') == 'true'
 def yamlProperties = loadAppCredentialsEnvVariables()
 
 run {
@@ -108,23 +105,5 @@ run {
         yamlProperties.each { key, value ->
             environment key, value
         }
-    }
-}
-
-flyway {
-    locations = ['classpath:db/migration']
-    schemas = [yamlProperties.getProperty('DB_SCHEMA')]
-
-    def db_host = yamlProperties.getProperty('DB_HOST')
-    def db_name = yamlProperties.getProperty('DB_NAME')
-
-    if (db_host && db_name) {
-        url = "jdbc:postgresql://${db_host}:5432/${db_name}"
-        user = yamlProperties.getProperty('DB_USERNAME')
-        password = yamlProperties.getProperty('DB_PASSWORD')
-    } else if (!isGithubActions) {
-        throw new GradleException("Flyway DB Host and Name Configuration Error...")
-    } else {
-        println "Flyway DB Host and Name Configuration Warning..."
     }
 }
