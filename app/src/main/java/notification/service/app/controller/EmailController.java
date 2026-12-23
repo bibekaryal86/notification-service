@@ -83,7 +83,10 @@ public class EmailController {
                   ctx,
                   null,
                   HttpResponseStatus.ACCEPTED,
-                  String.format(Constants.SIMPLE_JSON_RESPONSE, "emailRequestId", emailRequestId));
+                  String.format(
+                      Constants.SIMPLE_JSON_RESPONSE,
+                      Constants.MONGO_COLUMN_EMAIL_REQ_ID,
+                      emailRequestId));
 
               sendEmailAsync(emailRequest, emailRequestId)
                   .subscribe(
