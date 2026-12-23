@@ -199,22 +199,18 @@ public class EmailController {
         .then(emailRepository.update(emailRequestId, Instant.now(), ""))
         .doOnSuccess(
             unused -> log.info("Email sent successfully: EmailRequestId=[{}]", emailRequestId))
-        .onErrorResume(
-            ex -> {
-              log.error("Failed to send email: EmailRequestId=[{}]", emailRequestId, ex);
-              return emailRepository
-                  .update(
-                      emailRequestId,
-                      null,
-                      ex.getMessage() != null ? ex.getMessage() : "Unknown error")
-                  .onErrorResume(
-                      updateError -> {
-                        log.error(
-                            "Failed to update email record after delivery failure: EmailRequestId=[{}]",
-                            emailRequestId,
-                            updateError);
-                        return Mono.empty();
-                      });
-            });
+        .onErrorResume(ex -> {
+          log.error("Failed to send email: EmailRequestId=[{}]", emailRequestId, ex);
+          return emailRepository
+              .update(
+                  emailRequestId, null, ex.getMessage() != null ? ex.getMessage() : "Unknown error")
+              .onErrorResume(updateError -> {
+                log.error(
+                    "Failed to update email record after delivery failure: EmailRequestId=[{}]",
+                    emailRequestId,
+                    updateError);
+                return Mono.empty();
+              });
+        });
   }
 }
