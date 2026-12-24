@@ -26,7 +26,7 @@ public class NettyServerSecurity extends ChannelDuplexHandler {
 
       if (isExcludedFromAuth(requestUriLessParams)) {
         log.debug("[{}] Excluded From Authorization: [{}]", requestContext, requestUriLessParams);
-        super.channelRead(channelHandlerContext, fullHttpRequest);
+        super.channelRead(channelHandlerContext, object);
         return;
       }
 

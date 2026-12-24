@@ -21,7 +21,8 @@ public class AppTestController {
               ctx,
               null,
               HttpResponseStatus.OK,
-              String.format(Constants.SIMPLE_JSON_RESPONSE, "ping", "successful"));
+              String.format(Constants.SIMPLE_JSON_RESPONSE, "ping", "successful"),
+              requestContext);
         } else {
           ServerUtils.sendResponseMethodNotAllowed(ctx, requestContext);
         }

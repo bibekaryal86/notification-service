@@ -25,18 +25,16 @@ public class AppContext implements AutoCloseable {
   private final EmailService emailService;
 
   public AppContext() {
-    this(createMongoClient(), createMailSession());
+    this(createMongoClient(), createEmailService());
   }
 
-  public AppContext(MongoClient mongoClient, Session mailSession) {
+  public AppContext(MongoClient mongoClient, EmailService emailService) {
     this.serverConfig = createNettyServerConfig();
     this.mongoClient = Objects.requireNonNull(mongoClient);
 
     final String dbName = CommonUtilities.getSystemEnvProperty(Constants.ENV_DB_NAME);
     this.emailRepository = new EmailRepository(mongoClient, dbName);
-
-    final String smtpEmail = CommonUtilities.getSystemEnvProperty(Constants.ENV_SMTP_EMAIL);
-    this.emailService = new EmailService(smtpEmail, mailSession);
+    this.emailService = emailService;
   }
 
   private static MongoClient createMongoClient() {
@@ -61,7 +59,7 @@ public class AppContext implements AutoCloseable {
     return MongoClients.create(settings);
   }
 
-  private static Session createMailSession() {
+  private static EmailService createEmailService() {
     final String smtpHost = CommonUtilities.getSystemEnvProperty(Constants.ENV_SMTP_HOST);
     final int smtpPort =
         Integer.parseInt(CommonUtilities.getSystemEnvProperty(Constants.ENV_SMTP_PORT));
@@ -74,13 +72,16 @@ public class AppContext implements AutoCloseable {
     properties.put("mail.smtp.auth", "true");
     properties.put("mail.smtp.starttls.enable", "true");
 
-    return Session.getInstance(
-        properties,
-        new jakarta.mail.Authenticator() {
-          protected PasswordAuthentication getPasswordAuthentication() {
-            return new PasswordAuthentication(smtpEmail, smtpPassword);
-          }
-        });
+    Session session =
+        Session.getInstance(
+            properties,
+            new jakarta.mail.Authenticator() {
+              protected PasswordAuthentication getPasswordAuthentication() {
+                return new PasswordAuthentication(smtpEmail, smtpPassword);
+              }
+            });
+
+    return new EmailService(smtpEmail, session);
   }
 
   private static ServerConfig createNettyServerConfig() {

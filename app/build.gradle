@@ -37,7 +37,7 @@ repositories {
 
 dependencies {
     // from personal library
-    implementation 'io.github.bibekaryal86:shdsvc:1.0.13'
+    implementation 'io.github.bibekaryal86:shdsvc:1.0.14'
     // others
     implementation 'io.netty:netty-all:4.2.17.Final'
     implementation 'com.sun.mail:jakarta.mail:2.0.2'
