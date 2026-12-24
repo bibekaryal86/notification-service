@@ -7,6 +7,7 @@ import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import java.util.Objects;
+import notification.service.app.model.HttpRequestWithContext;
 import notification.service.app.util.Constants;
 import notification.service.app.util.ServerUtils;
 import org.slf4j.Logger;
@@ -18,30 +19,29 @@ public class NettyServerSecurity extends ChannelDuplexHandler {
   @Override
   public void channelRead(final ChannelHandlerContext channelHandlerContext, final Object object)
       throws Exception {
-    if (object instanceof FullHttpRequest fullHttpRequest) {
+    if (object
+        instanceof HttpRequestWithContext(FullHttpRequest fullHttpRequest, String requestContext)) {
       final String requestUriLessParams =
           ServerUtils.getRequestUriLessParams(fullHttpRequest.uri());
-      final String requestId = channelHandlerContext.channel().attr(Constants.REQUEST_ID).get();
 
       if (isExcludedFromAuth(requestUriLessParams)) {
-        log.debug("[{}] Excluded From Authorization: [{}]", requestId, requestUriLessParams);
-        super.channelRead(channelHandlerContext, fullHttpRequest);
+        log.debug("[{}] Excluded From Authorization: [{}]", requestContext, requestUriLessParams);
+        super.channelRead(channelHandlerContext, object);
         return;
       }
 
       String authHeader = extractAuthHeader(fullHttpRequest);
       if (CommonUtilities.isEmpty(authHeader)) {
-        logAndReject(channelHandlerContext, requestId, requestUriLessParams, "Not Authorized...");
+        logAndReject(
+            channelHandlerContext, requestUriLessParams, "Not Authorized...", requestContext);
         return;
       }
 
       if (!isAuthenticated(authHeader)) {
         logAndReject(
-            channelHandlerContext, requestId, requestUriLessParams, "Not Authenticated...");
+            channelHandlerContext, requestUriLessParams, "Not Authenticated...", requestContext);
         return;
       }
-
-      super.channelRead(channelHandlerContext, object);
     }
 
     super.channelRead(channelHandlerContext, object);
@@ -60,9 +60,9 @@ public class NettyServerSecurity extends ChannelDuplexHandler {
   }
 
   private void logAndReject(
-      ChannelHandlerContext ctx, String requestId, String requestUri, String message) {
-    log.warn("[{}] {}: [{}]", requestId, message, requestUri);
-    ServerUtils.sendResponse(ctx, message, HttpResponseStatus.UNAUTHORIZED);
+      ChannelHandlerContext ctx, String requestUri, String message, String requestContext) {
+    log.warn("[{}] [{}]: [{}]", requestContext, message, requestUri);
+    ServerUtils.sendResponse(ctx, message, HttpResponseStatus.UNAUTHORIZED, requestContext);
   }
 
   private boolean isAuthenticated(final String actualAuth) {

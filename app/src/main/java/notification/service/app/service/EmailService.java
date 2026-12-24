@@ -5,7 +5,6 @@ import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
-import jakarta.mail.PasswordAuthentication;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
 import jakarta.mail.internet.InternetAddress;
@@ -15,39 +14,16 @@ import jakarta.mail.internet.MimeMultipart;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.Properties;
 import notification.service.app.model.EmailRequest;
 import notification.service.app.model.EmailRequestAttachment;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public class EmailService {
-  private static final Logger log = LoggerFactory.getLogger(EmailService.class);
-
   private final Session mailSession;
   private final String smtpEmail;
 
-  public EmailService(
-      final String smtpHost,
-      final int smtpPort,
-      final String smtpEmail,
-      final String smtpPassword) {
+  public EmailService(final String smtpEmail, final Session mailSession) {
     this.smtpEmail = smtpEmail;
-
-    Properties properties = new Properties();
-    properties.put("mail.smtp.host", smtpHost);
-    properties.put("mail.smtp.port", smtpPort);
-    properties.put("mail.smtp.auth", "true");
-    properties.put("mail.smtp.starttls.enable", "true");
-
-    this.mailSession =
-        Session.getInstance(
-            properties,
-            new jakarta.mail.Authenticator() {
-              protected PasswordAuthentication getPasswordAuthentication() {
-                return new PasswordAuthentication(smtpEmail, smtpPassword);
-              }
-            });
+    this.mailSession = mailSession;
   }
 
   public void sendEmail(final EmailRequest emailRequest) throws MessagingException {
@@ -55,11 +31,11 @@ public class EmailService {
 
     // Set From address
     if (!CommonUtilities.isEmpty(this.smtpEmail)) {
-      if (!CommonUtilities.isEmpty(emailRequest.getEmailFromName())) {
+      if (!CommonUtilities.isEmpty(emailRequest.emailFromName())) {
         try {
           message.setFrom(
               new InternetAddress(
-                  this.smtpEmail, emailRequest.getEmailFromName(), StandardCharsets.UTF_8.name()));
+                  this.smtpEmail, emailRequest.emailFromName(), StandardCharsets.UTF_8.name()));
         } catch (UnsupportedEncodingException ignored) {
           message.setFrom(new InternetAddress(this.smtpEmail));
         }
@@ -69,57 +45,57 @@ public class EmailService {
     }
 
     // Set recipients
-    for (final String emailTo : emailRequest.getEmailRequestRecipients().getEmailTo()) {
+    for (final String emailTo : emailRequest.recipients().to()) {
       message.addRecipient(Message.RecipientType.TO, new InternetAddress(emailTo));
     }
 
-    if (!CommonUtilities.isEmpty(emailRequest.getEmailRequestRecipients().getEmailCc())) {
-      for (final String emailCc : emailRequest.getEmailRequestRecipients().getEmailCc()) {
+    if (!CommonUtilities.isEmpty(emailRequest.recipients().cc())) {
+      for (final String emailCc : emailRequest.recipients().cc()) {
         message.addRecipient(Message.RecipientType.CC, new InternetAddress(emailCc));
       }
     }
 
-    if (!CommonUtilities.isEmpty(emailRequest.getEmailRequestRecipients().getEmailBcc())) {
-      for (final String emailBcc : emailRequest.getEmailRequestRecipients().getEmailBcc()) {
+    if (!CommonUtilities.isEmpty(emailRequest.recipients().bcc())) {
+      for (final String emailBcc : emailRequest.recipients().bcc()) {
         message.addRecipient(Message.RecipientType.BCC, new InternetAddress(emailBcc));
       }
     }
 
     // Set subject
-    message.setSubject(emailRequest.getSubject());
+    message.setSubject(emailRequest.subject());
 
     // Create multipart message
     final Multipart multipart = new MimeMultipart();
 
     // Text body
-    if (!CommonUtilities.isEmpty(emailRequest.getTextBody())) {
+    if (!CommonUtilities.isEmpty(emailRequest.textBody())) {
       final MimeBodyPart textPart = new MimeBodyPart();
-      textPart.setText(emailRequest.getTextBody());
+      textPart.setText(emailRequest.textBody());
       multipart.addBodyPart(textPart);
     }
 
     // HTML body
-    if (!CommonUtilities.isEmpty(emailRequest.getHtmlBody())) {
+    if (!CommonUtilities.isEmpty(emailRequest.htmlBody())) {
       MimeBodyPart htmlPart = new MimeBodyPart();
-      htmlPart.setContent(emailRequest.getHtmlBody(), "text/html; charset=utf-8");
+      htmlPart.setContent(emailRequest.htmlBody(), "text/html; charset=utf-8");
       multipart.addBodyPart(htmlPart);
     }
 
     // Attachments
-    if (!CommonUtilities.isEmpty(emailRequest.getEmailRequestAttachments())) {
-      for (EmailRequestAttachment attachment : emailRequest.getEmailRequestAttachments()) {
+    if (!CommonUtilities.isEmpty(emailRequest.attachments())) {
+      for (EmailRequestAttachment attachment : emailRequest.attachments()) {
         MimeBodyPart attachmentPart = new MimeBodyPart();
-        byte[] content = Base64.getDecoder().decode(attachment.getContent());
+        byte[] content = Base64.getDecoder().decode(attachment.content());
 
-        attachmentPart.setFileName(attachment.getFilename());
-        attachmentPart.setContent(content, attachment.getMimeType());
+        attachmentPart.setFileName(attachment.filename());
+        attachmentPart.setContent(content, attachment.mimeType());
         attachmentPart.setDisposition(Part.ATTACHMENT);
 
         // For text files, handle differently
-        if (attachment.getMimeType().startsWith("text/")) {
+        if (attachment.mimeType().startsWith("text/")) {
           String textContent = new String(content, StandardCharsets.UTF_8);
           attachmentPart.setText(textContent);
-          attachmentPart.setFileName(attachment.getFilename());
+          attachmentPart.setFileName(attachment.filename());
         }
         multipart.addBodyPart(attachmentPart);
       }

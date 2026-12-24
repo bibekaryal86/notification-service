@@ -5,27 +5,30 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
-import java.time.LocalDateTime;
-import java.util.concurrent.CompletableFuture;
-import notification.service.app.model.EmailRecordEntity;
+import jakarta.mail.MessagingException;
+import java.time.Instant;
+import java.util.NoSuchElementException;
+import java.util.UUID;
+import notification.service.app.model.EmailRecord;
 import notification.service.app.model.EmailRequest;
-import notification.service.app.repository.EmailRecordRepository;
+import notification.service.app.repository.EmailRepository;
 import notification.service.app.service.EmailService;
 import notification.service.app.util.Constants;
 import notification.service.app.util.ServerUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 public class EmailController {
   private static final Logger log = LoggerFactory.getLogger(EmailController.class);
 
   private final EmailService emailService;
-  private final EmailRecordRepository emailRecordRepository;
+  private final EmailRepository emailRepository;
 
-  public EmailController(
-      final EmailService emailService, final EmailRecordRepository emailRecordRepository) {
+  public EmailController(final EmailService emailService, final EmailRepository emailRepository) {
     this.emailService = emailService;
-    this.emailRecordRepository = emailRecordRepository;
+    this.emailRepository = emailRepository;
   }
 
   public void handleRequest(
@@ -33,104 +36,168 @@ public class EmailController {
       final FullHttpRequest fullHttpRequest,
       final String requestUriLessParams,
       final HttpMethod httpMethod,
-      final String requestId) {
+      String requestContext) {
 
     switch (requestUriLessParams) {
       case Constants.SEND_EMAIL -> {
         if (httpMethod.equals(HttpMethod.POST)) {
-          handleSendEmailRequest(ctx, fullHttpRequest, requestId);
+          handleSendEmailRequest(ctx, fullHttpRequest, requestContext);
         } else {
-          ServerUtils.sendResponseMethodNotAllowed(ctx);
+          ServerUtils.sendResponseMethodNotAllowed(ctx, requestContext);
         }
       }
       case Constants.FIND_EMAIL -> {
         if (httpMethod.equals(HttpMethod.GET)) {
-          handleFindEmailRequest(ctx, fullHttpRequest, requestId);
+          handleFindEmailRequest(ctx, fullHttpRequest, requestContext);
         } else {
-          ServerUtils.sendResponseMethodNotAllowed(ctx);
+          ServerUtils.sendResponseMethodNotAllowed(ctx, requestContext);
         }
       }
       case null, default ->
           ServerUtils.sendResponse(
-              ctx, "EmailController Mapping Not Found...", HttpResponseStatus.NOT_FOUND);
+              ctx,
+              "EmailController Mapping Not Found...",
+              HttpResponseStatus.NOT_FOUND,
+              requestContext);
     }
   }
 
   private void handleSendEmailRequest(
       final ChannelHandlerContext ctx,
       final FullHttpRequest fullHttpRequest,
-      final String requestId) {
-    final LocalDateTime receivedAt = LocalDateTime.now();
+      final String requestContext) {
+
     final EmailRequest emailRequest =
         ServerUtils.getRequestBody(fullHttpRequest, EmailRequest.class);
-    if (validateEmailRequest(emailRequest)) {
-      final EmailRecordEntity emailRecordEntity =
-          createEmailRecordEntity(requestId, emailRequest, receivedAt);
-      emailRecordRepository.save(emailRecordEntity);
+
+    if (!validateEmailRequest(emailRequest)) {
+      log.error(
+          "[{}] EmailRequest not found or invalid: EmailRequest=[{}]",
+          requestContext,
+          emailRequest);
+
       ServerUtils.sendResponse(
           ctx,
-          null,
-          HttpResponseStatus.ACCEPTED,
-          String.format(Constants.SIMPLE_JSON_RESPONSE, "requestId", requestId));
-
-      CompletableFuture.runAsync(() -> {
-        try {
-          emailService.sendEmail(emailRequest);
-          emailRecordRepository.update(requestId, LocalDateTime.now(), "");
-          log.info("[{}] Email sent successfully", requestId);
-        } catch (Exception ex) {
-          emailRecordRepository.update(requestId, LocalDateTime.now(), ex.getMessage());
-          log.error("[{}] Failed to send email", requestId, ex);
-        }
-      });
-    } else {
-      log.error("[{}] EmailRequest not found or invalid...", requestId);
-      ServerUtils.sendResponse(
-          ctx, "EmailRequest not found or invalid...", HttpResponseStatus.BAD_REQUEST);
+          "EmailRequest Not Found or Invalid...",
+          HttpResponseStatus.BAD_REQUEST,
+          requestContext);
+      return;
     }
+
+    final EmailRecord emailRecord = createEmailRecordEntity(emailRequest);
+    final String emailRequestId = emailRecord.emailRequestId();
+
+    emailRepository
+        .save(emailRecord)
+        .subscribe(
+            savedRecord -> {
+              ServerUtils.sendResponse(
+                  ctx,
+                  null,
+                  HttpResponseStatus.ACCEPTED,
+                  String.format(
+                      Constants.SIMPLE_JSON_RESPONSE,
+                      Constants.MONGO_COLUMN_EMAIL_REQ_ID,
+                      emailRequestId),
+                  requestContext);
+
+              sendEmailAsync(emailRequest, emailRequestId, requestContext)
+                  .subscribe(
+                      unused -> {},
+                      error ->
+                          log.error(
+                              "[{}] Unexpected email processing error: EmailRequestId=[{}]",
+                              requestContext,
+                              emailRequestId,
+                              error));
+            },
+            error -> {
+              log.error(
+                  "[{}] Failed to save email record: EmailRequestId=[{}]",
+                  requestContext,
+                  emailRequestId,
+                  error);
+
+              if (ctx.channel().isActive()) {
+                ServerUtils.sendResponse(
+                    ctx,
+                    "Failed to Process Email Request...",
+                    HttpResponseStatus.INTERNAL_SERVER_ERROR,
+                    requestContext);
+              }
+            });
   }
 
   private void handleFindEmailRequest(
       final ChannelHandlerContext ctx,
       final FullHttpRequest fullHttpRequest,
-      final String currentRequestId) {
-    final String requestId = ServerUtils.getQueryParam(fullHttpRequest.uri(), "requestId", "");
+      final String requestContext) {
+    final String emailRequestId =
+        ServerUtils.getQueryParam(fullHttpRequest.uri(), Constants.MONGO_COLUMN_EMAIL_REQ_ID, "");
 
-    if (CommonUtilities.isEmpty(requestId)) {
+    if (CommonUtilities.isEmpty(emailRequestId)) {
       ServerUtils.sendResponse(
-          ctx, "RequestId not found or invalid...", HttpResponseStatus.BAD_REQUEST);
-    } else {
-      final EmailRecordEntity emailRecordEntity =
-          emailRecordRepository.find(requestId, currentRequestId);
-
-      if (emailRecordEntity == null) {
-        ServerUtils.sendResponse(
-            ctx, "Email Record Entity Not Found by RequestId", HttpResponseStatus.NOT_FOUND);
-      } else {
-        ServerUtils.sendResponse(ctx, emailRecordEntity, HttpResponseStatus.OK, "");
-      }
+          ctx,
+          "EmailRequestId Not Found or Invalid...",
+          HttpResponseStatus.BAD_REQUEST,
+          requestContext);
+      return;
     }
+
+    emailRepository
+        .find(emailRequestId)
+        .switchIfEmpty(
+            Mono.error(
+                new NoSuchElementException(
+                    String.format(
+                        "[%s] Email Record Entity Not Found by EmailRequestId: %s",
+                        requestContext, emailRequestId))))
+        .subscribe(
+            emailRecord ->
+                ServerUtils.sendResponse(
+                    ctx, emailRecord, HttpResponseStatus.OK, "", requestContext),
+            error -> {
+              if (error instanceof NoSuchElementException) {
+                ServerUtils.sendResponse(
+                    ctx,
+                    "Email Record Entity Not Found by EmailRequestId...",
+                    HttpResponseStatus.NOT_FOUND,
+                    requestContext);
+              } else {
+                log.error(
+                    "[{}] Error finding email record by EmailRequestId: [{}]",
+                    requestContext,
+                    emailRequestId,
+                    error);
+
+                ServerUtils.sendResponse(
+                    ctx,
+                    "Internal Server Error...",
+                    HttpResponseStatus.INTERNAL_SERVER_ERROR,
+                    requestContext);
+              }
+            });
   }
 
-  private EmailRecordEntity createEmailRecordEntity(
-      final String requestId, final EmailRequest emailRequest, final LocalDateTime receivedAt) {
+  private EmailRecord createEmailRecordEntity(final EmailRequest emailRequest) {
+    final String emailRequestId = UUID.randomUUID().toString();
     final String emailFrom = CommonUtilities.getSystemEnvProperty(Constants.ENV_SMTP_EMAIL);
-    final String emailTo = String.join(",", emailRequest.getEmailRequestRecipients().getEmailTo());
+    final String emailTo = String.join(",", emailRequest.recipients().to());
     final String emailCc =
-        CommonUtilities.isEmpty(emailRequest.getEmailRequestRecipients().getEmailCc())
+        CommonUtilities.isEmpty(emailRequest.recipients().cc())
             ? ""
-            : String.join(",", emailRequest.getEmailRequestRecipients().getEmailCc());
+            : String.join(",", emailRequest.recipients().cc());
     final String emailBcc =
-        CommonUtilities.isEmpty(emailRequest.getEmailRequestRecipients().getEmailCc())
+        CommonUtilities.isEmpty(emailRequest.recipients().bcc())
             ? ""
-            : String.join(",", emailRequest.getEmailRequestRecipients().getEmailBcc());
-    boolean hasHtmlBody = !CommonUtilities.isEmpty(emailRequest.getHtmlBody());
-    boolean hasTextBody = !CommonUtilities.isEmpty(emailRequest.getTextBody());
-    boolean hasAttachments = !CommonUtilities.isEmpty(emailRequest.getEmailRequestAttachments());
+            : String.join(",", emailRequest.recipients().bcc());
+    boolean hasHtmlBody = !CommonUtilities.isEmpty(emailRequest.htmlBody());
+    boolean hasTextBody = !CommonUtilities.isEmpty(emailRequest.textBody());
+    boolean hasAttachments = !CommonUtilities.isEmpty(emailRequest.attachments());
 
-    return new EmailRecordEntity(
-        requestId,
-        emailRequest.getSubject(),
+    return new EmailRecord(
+        emailRequestId,
+        emailRequest.subject(),
         hasHtmlBody,
         hasTextBody,
         hasAttachments,
@@ -138,7 +205,7 @@ public class EmailController {
         emailTo,
         emailCc,
         emailBcc,
-        receivedAt,
+        Instant.now(),
         null,
         null);
   }
@@ -147,12 +214,46 @@ public class EmailController {
     if (emailRequest == null) {
       return false;
     }
-    if (CommonUtilities.isEmpty(emailRequest.getSubject())
-        || (CommonUtilities.isEmpty(emailRequest.getTextBody())
-            && CommonUtilities.isEmpty(emailRequest.getHtmlBody()))) {
+    if (CommonUtilities.isEmpty(emailRequest.subject())
+        || (CommonUtilities.isEmpty(emailRequest.textBody())
+            && CommonUtilities.isEmpty(emailRequest.htmlBody()))) {
       return false;
     }
-    return emailRequest.getEmailRequestRecipients() != null
-        && !CommonUtilities.isEmpty(emailRequest.getEmailRequestRecipients().getEmailTo());
+    return emailRequest.recipients() != null
+        && !CommonUtilities.isEmpty(emailRequest.recipients().to());
+  }
+
+  public Mono<Void> sendEmailAsync(
+      EmailRequest emailRequest, String emailRequestId, String requestContext) {
+    return Mono.fromRunnable(
+            () -> {
+              try {
+                emailService.sendEmail(emailRequest);
+              } catch (MessagingException e) {
+                throw new RuntimeException(e);
+              }
+            })
+        .subscribeOn(Schedulers.boundedElastic())
+        .then(emailRepository.update(emailRequestId, Instant.now(), ""))
+        .doOnSuccess(unused ->
+            log.info(
+                "[{}] Email sent successfully: EmailRequestId=[{}]",
+                requestContext,
+                emailRequestId))
+        .onErrorResume(ex -> {
+          log.error(
+              "[{}] Failed to send email: EmailRequestId=[{}]", requestContext, emailRequestId, ex);
+          return emailRepository
+              .update(
+                  emailRequestId, null, ex.getMessage() != null ? ex.getMessage() : "Unknown error")
+              .onErrorResume(updateError -> {
+                log.error(
+                    "[{}] Failed to update email record after delivery failure: EmailRequestId=[{}]",
+                    requestContext,
+                    emailRequestId,
+                    updateError);
+                return Mono.empty();
+              });
+        });
   }
 }

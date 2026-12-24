@@ -19,35 +19,44 @@ import io.netty.handler.codec.http.QueryStringDecoder;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
+import notification.service.app.model.HttpResponseWithContext;
 
 public class ServerUtils {
 
-  public static void sendResponseMethodNotAllowed(final ChannelHandlerContext ctx) {
+  public static void sendResponseMethodNotAllowed(
+      final ChannelHandlerContext ctx, String requestContext) {
     final ResponseWithMetadata responseWithMetadata =
         new ResponseWithMetadata(
             new ResponseMetadata(
-                new ResponseMetadata.ResponseStatusInfo("Http Method Not Allowed..."),
+                new ResponseMetadata.ResponseStatusInfo(
+                    String.format("[%s] Http Method Not Allowed...", requestContext)),
                 ResponseMetadata.emptyResponseCrudInfo(),
                 ResponseMetadata.emptyResponsePageInfo()));
-    sendResponse(ctx, responseWithMetadata, HttpResponseStatus.METHOD_NOT_ALLOWED, null);
+    sendResponse(
+        ctx, responseWithMetadata, HttpResponseStatus.METHOD_NOT_ALLOWED, null, requestContext);
   }
 
   public static void sendResponse(
-      final ChannelHandlerContext ctx, final String errMsg, final HttpResponseStatus status) {
+      final ChannelHandlerContext ctx,
+      final String errMsg,
+      final HttpResponseStatus status,
+      final String requestContext) {
     final ResponseWithMetadata responseWithMetadata =
         new ResponseWithMetadata(
             new ResponseMetadata(
-                new ResponseMetadata.ResponseStatusInfo(errMsg),
+                new ResponseMetadata.ResponseStatusInfo(
+                    String.format("[%s] %s", requestContext, errMsg)),
                 ResponseMetadata.emptyResponseCrudInfo(),
                 ResponseMetadata.emptyResponsePageInfo()));
-    sendResponse(ctx, responseWithMetadata, status, null);
+    sendResponse(ctx, responseWithMetadata, status, null, requestContext);
   }
 
   public static void sendResponse(
       final ChannelHandlerContext ctx,
       final Object object,
       final HttpResponseStatus status,
-      final String jsonString) {
+      final String jsonString,
+      final String requestContext) {
     final byte[] jsonResponse =
         CommonUtilities.isEmpty(jsonString)
             ? CommonUtilities.writeValueAsBytesNoEx(object)
@@ -57,7 +66,8 @@ public class ServerUtils {
             HttpVersion.HTTP_1_1, status, Unpooled.wrappedBuffer(jsonResponse));
     fullHttpResponse.headers().set(HttpHeaderNames.CONTENT_LENGTH, jsonResponse.length);
     fullHttpResponse.headers().set(HttpHeaderNames.CONTENT_TYPE, HttpHeaderValues.APPLICATION_JSON);
-    ctx.writeAndFlush(fullHttpResponse).addListener(ChannelFutureListener.CLOSE);
+    ctx.writeAndFlush(new HttpResponseWithContext(fullHttpResponse, requestContext))
+        .addListener(ChannelFutureListener.CLOSE);
   }
 
   public static <T> T getRequestBody(final FullHttpRequest fullHttpRequest, final Class<T> tClass) {
