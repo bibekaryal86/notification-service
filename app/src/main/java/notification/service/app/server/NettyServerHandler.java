@@ -7,6 +7,7 @@ import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import notification.service.app.controller.AppTestController;
 import notification.service.app.controller.EmailController;
+import notification.service.app.model.HttpRequestWithContext;
 import notification.service.app.repository.EmailRepository;
 import notification.service.app.service.EmailService;
 import notification.service.app.util.Constants;
@@ -28,19 +29,26 @@ public class NettyServerHandler extends ChannelInboundHandlerAdapter {
 
   @Override
   public void channelRead(final ChannelHandlerContext ctx, final Object msg) throws Exception {
-    if (msg instanceof FullHttpRequest fullHttpRequest) {
+    if (msg
+        instanceof HttpRequestWithContext(FullHttpRequest fullHttpRequest, String requestContext)) {
       final HttpMethod httpMethod = fullHttpRequest.method();
       final String requestUriLessParams =
           ServerUtils.getRequestUriLessParams(fullHttpRequest.uri());
 
-      if (requestUriLessParams.startsWith(Constants.APP_TESTS_CONTROLLER)) {
-        log.info("Routing to AppTestController...");
-        appTestController.handleRequest(ctx, requestUriLessParams, httpMethod);
-      } else if (requestUriLessParams.startsWith(Constants.EMAIL_API_CONTROLLER)) {
-        log.info("Routing to EmailController...");
-        emailController.handleRequest(ctx, fullHttpRequest, requestUriLessParams, httpMethod);
-      } else {
-        ServerUtils.sendResponse(ctx, "Servlet Mapping Not Found...", HttpResponseStatus.NOT_FOUND);
+      try {
+        if (requestUriLessParams.startsWith(Constants.APP_TESTS_CONTROLLER)) {
+          log.info("[{}] Routing to AppTestController...", requestContext);
+          appTestController.handleRequest(ctx, requestUriLessParams, httpMethod, requestContext);
+        } else if (requestUriLessParams.startsWith(Constants.EMAIL_API_CONTROLLER)) {
+          log.info("[{}] Routing to EmailController...", requestContext);
+          emailController.handleRequest(
+              ctx, fullHttpRequest, requestUriLessParams, httpMethod, requestContext);
+        } else {
+          ServerUtils.sendResponse(
+              ctx, "Servlet Mapping Not Found...", HttpResponseStatus.NOT_FOUND, requestContext);
+        }
+      } catch (Exception ex) {
+        handleException(ctx, ex, requestContext);
       }
     } else {
       super.channelRead(ctx, msg);
@@ -50,11 +58,17 @@ public class NettyServerHandler extends ChannelInboundHandlerAdapter {
   @Override
   public void exceptionCaught(
       final ChannelHandlerContext channelHandlerContext, final Throwable throwable) {
-    log.error("Servlet Handler Exception Caught...", throwable);
+    handleException(channelHandlerContext, throwable, "UNAVAILABLE");
+  }
+
+  private void handleException(
+      ChannelHandlerContext channelHandlerContext, Throwable throwable, String requestContext) {
+    log.error("[{}] Servlet Handler Exception Caught...", requestContext, throwable);
 
     ServerUtils.sendResponse(
         channelHandlerContext,
-        "Servlet Handler Exception Caught: " + throwable.getMessage(),
-        HttpResponseStatus.INTERNAL_SERVER_ERROR);
+        String.format("Servlet Handler Exception Caught: [%s]", throwable.getMessage()),
+        HttpResponseStatus.INTERNAL_SERVER_ERROR,
+        requestContext);
   }
 }

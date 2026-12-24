@@ -8,10 +8,11 @@ import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import java.util.UUID;
+import notification.service.app.model.HttpRequestWithContext;
+import notification.service.app.model.HttpResponseWithContext;
 import notification.service.app.util.Constants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 
 public class NettyServerLogging extends ChannelDuplexHandler {
   private static final Logger log = LoggerFactory.getLogger(NettyServerLogging.class);
@@ -33,18 +34,23 @@ public class NettyServerLogging extends ChannelDuplexHandler {
   public void channelRead(final ChannelHandlerContext channelHandlerContext, final Object object)
       throws Exception {
     if (object instanceof FullHttpRequest fullHttpRequest) {
-      MDC.put("requestId", UUID.randomUUID().toString());
+      final String requestContext = UUID.randomUUID().toString();
 
       final String requestContentLength =
           fullHttpRequest
               .headers()
               .get(HttpHeaderNames.CONTENT_LENGTH, Constants.CONTENT_LENGTH_DEFAULT);
       log.info(
-          "Request IN: [{}], [{}], [{}], [{}}",
+          "[{}] Request IN: [{}], [{}], [{}], [{}}",
+          requestContext,
           fullHttpRequest.method(),
           fullHttpRequest.uri(),
           requestContentLength,
           getMemoryUsage());
+
+      channelHandlerContext.fireChannelRead(
+          new HttpRequestWithContext(fullHttpRequest, requestContext));
+      return;
     }
     super.channelRead(channelHandlerContext, object);
   }
@@ -55,23 +61,25 @@ public class NettyServerLogging extends ChannelDuplexHandler {
       final Object object,
       final ChannelPromise channelPromise)
       throws Exception {
-    try {
-      if (object instanceof FullHttpResponse fullHttpResponse) {
-        final String responseContentLength =
-            fullHttpResponse
-                .headers()
-                .get(HttpHeaderNames.CONTENT_LENGTH, Constants.CONTENT_LENGTH_DEFAULT);
-        final HttpResponseStatus responseStatus = fullHttpResponse.status();
+    if (object
+        instanceof HttpResponseWithContext(FullHttpResponse fullHttpResponse, String context)) {
+      final String responseContentLength =
+          fullHttpResponse
+              .headers()
+              .get(HttpHeaderNames.CONTENT_LENGTH, Constants.CONTENT_LENGTH_DEFAULT);
+      final HttpResponseStatus responseStatus = fullHttpResponse.status();
 
-        log.info(
-            "Response OUT: [{}], [{}], [{}]",
-            responseStatus,
-            responseContentLength,
-            getMemoryUsage());
-      }
-    } finally {
-      MDC.clear();
+      log.info(
+          "[{}] Response OUT: [{}], [{}], [{}]",
+          context,
+          responseStatus,
+          responseContentLength,
+          getMemoryUsage());
+
+      channelHandlerContext.write(fullHttpResponse, channelPromise);
+      return;
     }
+
     super.write(channelHandlerContext, object, channelPromise);
   }
 }

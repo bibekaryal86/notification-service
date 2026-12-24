@@ -11,7 +11,8 @@ public class AppTestController {
   public void handleRequest(
       final ChannelHandlerContext ctx,
       final String requestUriLessParams,
-      final HttpMethod httpMethod) {
+      final HttpMethod httpMethod,
+      final String requestContext) {
 
     switch (requestUriLessParams) {
       case Constants.APP_TESTS_PING -> {
@@ -22,12 +23,15 @@ public class AppTestController {
               HttpResponseStatus.OK,
               String.format(Constants.SIMPLE_JSON_RESPONSE, "ping", "successful"));
         } else {
-          ServerUtils.sendResponseMethodNotAllowed(ctx);
+          ServerUtils.sendResponseMethodNotAllowed(ctx, requestContext);
         }
       }
       case null, default ->
           ServerUtils.sendResponse(
-              ctx, "AppTestController Mapping Not Found...", HttpResponseStatus.NOT_FOUND);
+              ctx,
+              "AppTestController Mapping Not Found...",
+              HttpResponseStatus.NOT_FOUND,
+              requestContext);
     }
   }
 }

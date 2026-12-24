@@ -7,6 +7,7 @@ import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import java.util.Objects;
+import notification.service.app.model.HttpRequestWithContext;
 import notification.service.app.util.Constants;
 import notification.service.app.util.ServerUtils;
 import org.slf4j.Logger;
@@ -18,24 +19,27 @@ public class NettyServerSecurity extends ChannelDuplexHandler {
   @Override
   public void channelRead(final ChannelHandlerContext channelHandlerContext, final Object object)
       throws Exception {
-    if (object instanceof FullHttpRequest fullHttpRequest) {
+    if (object
+        instanceof HttpRequestWithContext(FullHttpRequest fullHttpRequest, String requestContext)) {
       final String requestUriLessParams =
           ServerUtils.getRequestUriLessParams(fullHttpRequest.uri());
 
       if (isExcludedFromAuth(requestUriLessParams)) {
-        log.debug("Excluded From Authorization: [{}]", requestUriLessParams);
+        log.debug("[{}] Excluded From Authorization: [{}]", requestContext, requestUriLessParams);
         super.channelRead(channelHandlerContext, fullHttpRequest);
         return;
       }
 
       String authHeader = extractAuthHeader(fullHttpRequest);
       if (CommonUtilities.isEmpty(authHeader)) {
-        logAndReject(channelHandlerContext, requestUriLessParams, "Not Authorized...");
+        logAndReject(
+            channelHandlerContext, requestUriLessParams, "Not Authorized...", requestContext);
         return;
       }
 
       if (!isAuthenticated(authHeader)) {
-        logAndReject(channelHandlerContext, requestUriLessParams, "Not Authenticated...");
+        logAndReject(
+            channelHandlerContext, requestUriLessParams, "Not Authenticated...", requestContext);
         return;
       }
     }
@@ -55,9 +59,10 @@ public class NettyServerSecurity extends ChannelDuplexHandler {
     return authHeader;
   }
 
-  private void logAndReject(ChannelHandlerContext ctx, String requestUri, String message) {
-    log.warn("[{}]: [{}]", message, requestUri);
-    ServerUtils.sendResponse(ctx, message, HttpResponseStatus.UNAUTHORIZED);
+  private void logAndReject(
+      ChannelHandlerContext ctx, String requestUri, String message, String requestContext) {
+    log.warn("[{}] [{}]: [{}]", requestContext, message, requestUri);
+    ServerUtils.sendResponse(ctx, message, HttpResponseStatus.UNAUTHORIZED, requestContext);
   }
 
   private boolean isAuthenticated(final String actualAuth) {
