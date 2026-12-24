@@ -98,7 +98,8 @@ public class EmailController {
                   String.format(
                       Constants.SIMPLE_JSON_RESPONSE,
                       Constants.MONGO_COLUMN_EMAIL_REQ_ID,
-                      emailRequestId));
+                      emailRequestId),
+                  requestContext);
 
               sendEmailAsync(emailRequest, emailRequestId, requestContext)
                   .subscribe(
