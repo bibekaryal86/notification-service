@@ -67,8 +67,16 @@ public class EmailController {
       final FullHttpRequest fullHttpRequest,
       final String requestContext) {
 
-    final EmailRequest emailRequest =
-        ServerUtils.getRequestBody(fullHttpRequest, EmailRequest.class);
+    final EmailRequest emailRequest;
+    try {
+      emailRequest = ServerUtils.getRequestBody(fullHttpRequest, EmailRequest.class);
+    } catch (IllegalArgumentException ex) {
+      log.error("[{}] Malformed EmailRequest body", requestContext, ex);
+
+      ServerUtils.sendResponse(
+          ctx, "Malformed Request Body...", HttpResponseStatus.BAD_REQUEST, requestContext);
+      return;
+    }
 
     if (!validateEmailRequest(emailRequest)) {
       log.error(
@@ -234,12 +242,12 @@ public class EmailController {
               }
             })
         .subscribeOn(Schedulers.boundedElastic())
-        .then(emailRepository.update(emailRequestId, Instant.now(), ""))
         .doOnSuccess(unused ->
             log.info(
                 "[{}] Email sent successfully: EmailRequestId=[{}]",
                 requestContext,
                 emailRequestId))
+        .then(markEmailSent(emailRequestId, requestContext))
         .onErrorResume(ex -> {
           log.error(
               "[{}] Failed to send email: EmailRequestId=[{}]", requestContext, emailRequestId, ex);
@@ -254,6 +262,18 @@ public class EmailController {
                     updateError);
                 return Mono.empty();
               });
+        });
+  }
+
+  private Mono<Void> markEmailSent(final String emailRequestId, final String requestContext) {
+    return Mono.defer(() -> emailRepository.update(emailRequestId, Instant.now(), ""))
+        .onErrorResume(updateError -> {
+          log.error(
+              "[{}] Email was sent, but failed to update email record: EmailRequestId=[{}]",
+              requestContext,
+              emailRequestId,
+              updateError);
+          return Mono.empty();
         });
   }
 }

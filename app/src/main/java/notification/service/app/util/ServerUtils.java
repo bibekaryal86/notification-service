@@ -80,7 +80,7 @@ public class ServerUtils {
                 .readValue((InputStream) new ByteBufInputStream(byteBuf), tClass);
       }
     } catch (Exception ex) {
-      throw new RuntimeException("Error Serializing Request Body...");
+      throw new IllegalArgumentException("Error Deserializing Request Body...", ex);
     }
 
     return requestBody;
