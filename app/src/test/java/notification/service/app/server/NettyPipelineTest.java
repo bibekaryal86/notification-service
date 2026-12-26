@@ -58,6 +58,7 @@ class NettyPipelineTest {
     }
 
     channel.writeInbound(request);
+    assertEquals(0, request.refCnt(), "request buffer not released exactly once");
 
     FullHttpResponse response = channel.readOutbound();
     assertNotNull(response, "no response written");
@@ -179,6 +180,13 @@ class NettyPipelineTest {
     assertEquals(500, result.status());
     assertFalse(result.body().contains("db down"), "internal error leaked to client");
     verify(emailService, never()).sendEmail(any());
+  }
+
+  @Test
+  void returnsServerErrorWhenHandlerThrows() {
+    when(emailRepository.find("id-1")).thenThrow(new IllegalStateException("unexpected"));
+
+    assertEquals(500, call("GET", FIND + "?emailRequestId=id-1", null, AUTH).status());
   }
 
   @Test

@@ -48,8 +48,12 @@ public class NettyServerLogging extends ChannelDuplexHandler {
           requestContentLength,
           getMemoryUsage());
 
-      channelHandlerContext.fireChannelRead(
-          new HttpRequestWithContext(fullHttpRequest, requestContext));
+      try {
+        channelHandlerContext.fireChannelRead(
+            new HttpRequestWithContext(fullHttpRequest, requestContext));
+      } finally {
+        fullHttpRequest.release();
+      }
       return;
     }
     super.channelRead(channelHandlerContext, object);

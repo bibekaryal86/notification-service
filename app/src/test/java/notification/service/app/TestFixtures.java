@@ -28,7 +28,8 @@ public final class TestFixtures {
         HttpVersion.HTTP_1_1,
         method,
         uri,
-        Unpooled.copiedBuffer(body == null ? "" : body, StandardCharsets.UTF_8));
+        // not copiedBuffer, which returns a shared buffer that is never released for empty content
+        Unpooled.buffer().writeBytes((body == null ? "" : body).getBytes(StandardCharsets.UTF_8)));
   }
 
   public static EmailRequest emailRequest(
