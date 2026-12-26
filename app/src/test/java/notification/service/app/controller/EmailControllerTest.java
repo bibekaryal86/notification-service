@@ -6,20 +6,24 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import jakarta.mail.MessagingException;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import notification.service.app.TestFixtures;
 import notification.service.app.model.EmailRequest;
 import notification.service.app.repository.EmailRepository;
 import notification.service.app.service.EmailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import reactor.core.publisher.Mono;
 
 /** Covers delivery tracking; HTTP behavior is covered by NettyPipelineTest. */
@@ -49,6 +53,37 @@ class EmailControllerTest {
     verify(emailService).sendEmail(REQUEST);
     assertTrue(markedSent.get());
     assertFalse(markedFailed.get());
+  }
+
+  @Test
+  void capturesSentAtAfterDeliveryCompletes() throws Exception {
+    AtomicReference<Instant> delivered = new AtomicReference<>();
+    doAnswer(
+            invocation -> {
+              Thread.sleep(50);
+              delivered.set(Instant.now());
+              return null;
+            })
+        .when(emailService)
+        .sendEmail(REQUEST);
+
+    controller.sendEmailAsync(REQUEST, "id-1", "ctx").block();
+
+    ArgumentCaptor<Instant> sentAt = ArgumentCaptor.forClass(Instant.class);
+    verify(emailRepository).update(eq("id-1"), sentAt.capture(), eq(""));
+    assertFalse(sentAt.getValue().isBefore(delivered.get()));
+  }
+
+  @Test
+  void doesNotMarkDeliveredEmailAsFailedWhenUpdateFails() throws Exception {
+    when(emailRepository.update(eq("id-1"), any(Instant.class), eq("")))
+        .thenReturn(Mono.error(new IllegalStateException("db down")));
+
+    controller.sendEmailAsync(REQUEST, "id-1", "ctx").block();
+
+    verify(emailService).sendEmail(REQUEST);
+    verify(emailRepository).update(eq("id-1"), any(Instant.class), eq(""));
+    verifyNoMoreInteractions(emailRepository);
   }
 
   @Test

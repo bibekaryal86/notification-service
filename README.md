@@ -62,19 +62,19 @@ API for sending emails with support for HTML/text content, attachments, and mult
 
 ```json
 {
-  "requestId": "uuid-string"
+  "emailRequestId": "uuid-string"
 }
 ```
 
 ### Get Email Status
 
-**Endpoint:** `GET /api/v1/email/find?requestId={uuid_str}`
+**Endpoint:** `GET /api/v1/email/find?emailRequestId={uuid_str}`
 
 **Response Body:**
 
 ```json
 {
-  "requestId": "uuid_str",
+  "emailRequestId": "uuid_str",
   "subject": "Email Subject",
   "hasHtmlBody": true,
   "hasTextBody": true,
