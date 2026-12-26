@@ -20,7 +20,7 @@ public class EmailRepository {
     MongoDatabase database = mongoClient.getDatabase(dbName);
     this.emailCollection =
         database.getCollection(Constants.MONGO_COLLECTION_EMAIL, EmailRecord.class);
-    createIndexes();
+    // createIndexes();
   }
 
   public Mono<EmailRecord> save(EmailRecord emailRecord) {
@@ -41,6 +41,7 @@ public class EmailRepository {
     return Mono.from(emailCollection.find(Filters.eq("_id", emailRequestId)).first());
   }
 
+  // not needed because emailRequestId is saved as _id which is already indexed by default
   private void createIndexes() {
     emailCollection.createIndexes(
         List.of(

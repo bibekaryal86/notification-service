@@ -67,8 +67,16 @@ public class EmailController {
       final FullHttpRequest fullHttpRequest,
       final String requestContext) {
 
-    final EmailRequest emailRequest =
-        ServerUtils.getRequestBody(fullHttpRequest, EmailRequest.class);
+    final EmailRequest emailRequest;
+    try {
+      emailRequest = ServerUtils.getRequestBody(fullHttpRequest, EmailRequest.class);
+    } catch (IllegalArgumentException ex) {
+      log.error("[{}] Malformed EmailRequest body", requestContext, ex);
+
+      ServerUtils.sendResponse(
+          ctx, "Malformed Request Body...", HttpResponseStatus.BAD_REQUEST, requestContext);
+      return;
+    }
 
     if (!validateEmailRequest(emailRequest)) {
       log.error(
